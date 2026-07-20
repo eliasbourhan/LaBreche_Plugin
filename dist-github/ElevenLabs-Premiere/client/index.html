@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>ElevenLabs</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="appbar">
+    <img class="logo" src="logo.svg" width="34" height="34" alt="La Brèche">
+    <div class="appbar-title">
+      <strong>ElevenLabs</strong>
+      <span>pour Premiere Pro</span>
+    </div>
+    <span class="appbar-version" id="app-version">v1.0.0</span>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="tts">Voix off</button>
+    <button class="tab" data-tab="stt">Sous-titres</button>
+    <button class="tab" data-tab="audio">Audio</button>
+    <button class="tab" data-tab="settings">Réglages</button>
+  </nav>
+
+  <!-- ============ ONGLET VOIX OFF (TTS) ============ -->
+  <section id="tab-tts" class="tab-panel active">
+    <label class="field">
+      <span>Texte de la voix off</span>
+      <textarea id="tts-text" rows="6" placeholder="Collez ou écrivez le texte à faire lire…"></textarea>
+    </label>
+
+    <div class="row">
+      <label class="field grow">
+        <span>Voix</span>
+        <select id="tts-voice"><option value="">— chargez vos voix —</option></select>
+      </label>
+      <button id="tts-preview" class="btn icon" title="Écouter un extrait de la voix">▶</button>
+      <button id="tts-refresh-voices" class="btn icon" title="Recharger les voix">⟳</button>
+    </div>
+
+    <label class="field">
+      <span>Modèle</span>
+      <select id="tts-model">
+        <option value="eleven_multilingual_v2" selected>Multilingual v2 (qualité)</option>
+        <option value="eleven_v3">Eleven v3 (expressif)</option>
+        <option value="eleven_flash_v2_5">Flash v2.5 (rapide)</option>
+      </select>
+    </label>
+
+    <div class="sliders">
+      <label class="field">
+        <span>Stabilité <em id="tts-stability-val">0.50</em></span>
+        <input type="range" id="tts-stability" min="0" max="1" step="0.05" value="0.5">
+      </label>
+      <label class="field">
+        <span>Similarité <em id="tts-similarity-val">0.75</em></span>
+        <input type="range" id="tts-similarity" min="0" max="1" step="0.05" value="0.75">
+      </label>
+      <label class="field">
+        <span>Style <em id="tts-style-val">0.00</em></span>
+        <input type="range" id="tts-style" min="0" max="1" step="0.05" value="0">
+      </label>
+    </div>
+
+    <div class="insert-box">
+      <label class="check">
+        <input type="checkbox" id="tts-insert" checked>
+        <span>Insérer à la tête de lecture</span>
+      </label>
+      <div class="row" id="tts-insert-options">
+        <label class="field grow">
+          <span>Piste audio</span>
+          <select id="tts-track">
+            <option value="0">A1</option><option value="1">A2</option>
+            <option value="2">A3</option><option value="3">A4</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span>Mode</span>
+          <select id="tts-mode">
+            <option value="overwrite">Écraser (overwrite)</option>
+            <option value="insert">Insérer (pousse la suite)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <button id="tts-generate" class="btn primary">Générer la voix off</button>
+  </section>
+
+  <!-- ============ ONGLET SOUS-TITRES (STT) ============ -->
+  <section id="tab-stt" class="tab-panel">
+    <div class="row">
+      <label class="field grow">
+        <span>Langue</span>
+        <select id="stt-language">
+          <option value="">Détection automatique</option>
+          <option value="fr" selected>Français</option>
+          <option value="en">Anglais</option>
+          <option value="es">Espagnol</option>
+          <option value="de">Allemand</option>
+          <option value="it">Italien</option>
+          <option value="ar">Arabe</option>
+        </select>
+      </label>
+      <label class="check bottom">
+        <input type="checkbox" id="stt-diarize">
+        <span>Séparer les locuteurs</span>
+      </label>
+    </div>
+
+    <details class="srt-settings">
+      <summary>Réglages des sous-titres</summary>
+      <div class="grid2">
+        <label class="field">
+          <span>Caractères max / ligne</span>
+          <input type="number" id="srt-chars" min="10" max="80" step="1" value="42">
+        </label>
+        <label class="field">
+          <span>Lignes max</span>
+          <select id="srt-lines">
+            <option value="1">1 ligne</option>
+            <option value="2" selected>2 lignes</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Mots max / sous-titre</span>
+          <input type="number" id="srt-words" min="0" max="30" step="1" value="0" placeholder="auto">
+        </label>
+        <label class="field">
+          <span>Durée min (s)</span>
+          <input type="number" id="srt-mindur" min="0.3" max="10" step="0.1" value="1">
+        </label>
+      </div>
+      <p class="hint">« Mots max » à 0 = automatique. Pour des sous-titres façon
+        format court (mot à mot / karaoké), mettez p. ex. 3 mots et 1 ligne.</p>
+    </details>
+
+    <hr class="sep">
+
+    <p class="hint"><strong>Montage terminé ?</strong> Transcrit tout l'audio de la
+      séquence active — tous les clips montés, dans l'ordre — et pose des sous-titres
+      calés sur la timeline.</p>
+    <button id="stt-transcribe-sequence" class="btn primary">Transcrire l'audio de la séquence</button>
+
+    <hr class="sep">
+
+    <p class="hint">Ou transcrire un <strong>fichier / clip précis</strong> :</p>
+    <div class="row">
+      <button id="stt-pick-file" class="btn grow">Choisir un fichier…</button>
+      <button id="stt-use-selection" class="btn grow">Clip sélectionné (timeline ou projet)</button>
+    </div>
+    <div id="stt-file-label" class="file-label">Aucun média choisi</div>
+    <p class="hint">La transcription porte alors sur le <strong>fichier source complet</strong>
+      du clip, pas seulement sur la partie rognée dans la séquence.</p>
+    <button id="stt-transcribe" class="btn primary" disabled>Transcrire ce fichier</button>
+  </section>
+
+  <!-- ============ ONGLET AUDIO (isolation / nettoyage) ============ -->
+  <section id="tab-audio" class="tab-panel">
+    <p class="hint"><strong>Nettoyer la voix</strong> — isole la voix et supprime le
+      bruit de fond (AI Voice Isolator d'ElevenLabs). Idéal pour une prise bruitée
+      (vent, clim, brouhaha…).</p>
+
+    <div class="row">
+      <button id="iso-pick-file" class="btn grow">Choisir un fichier…</button>
+      <button id="iso-use-selection" class="btn grow">Clip sélectionné (timeline ou projet)</button>
+    </div>
+    <div id="iso-file-label" class="file-label">Aucun média choisi</div>
+
+    <button id="iso-run" class="btn primary" disabled>Isoler / nettoyer la voix</button>
+    <p class="hint">Le fichier nettoyé (MP3) est importé dans le projet. Posez-le sur une
+      piste audio à la place de la prise d'origine, ou coupez la piste bruitée d'origine.</p>
+  </section>
+
+  <!-- ============ ONGLET RÉGLAGES ============ -->
+  <section id="tab-settings" class="tab-panel">
+    <label class="field">
+      <span>Clé API ElevenLabs</span>
+      <div class="row">
+        <input type="password" id="settings-key" class="grow" placeholder="xi-…" autocomplete="off">
+        <button id="settings-toggle-key" class="btn icon" title="Afficher / masquer">👁</button>
+      </div>
+    </label>
+    <button id="settings-save" class="btn primary">Enregistrer et tester la clé</button>
+    <p class="hint">La clé est stockée uniquement sur cette machine, dans le dossier
+      utilisateur de l'extension. Elle n'apparaît jamais dans le code.</p>
+
+    <hr class="sep">
+
+    <label class="field">
+      <span>Destination des fichiers générés</span>
+      <select id="settings-dest-mode">
+        <option value="project">À côté du projet Premiere (sous-dossier ElevenLabs)</option>
+        <option value="custom">Dossier personnalisé…</option>
+      </select>
+    </label>
+
+    <div id="settings-custom-dest" class="row" style="display:none">
+      <div id="settings-custom-path" class="file-label grow">Aucun dossier choisi</div>
+      <button id="settings-pick-dir" class="btn">Choisir…</button>
+    </div>
+
+    <p class="hint" id="settings-paths"></p>
+
+    <hr class="sep">
+
+    <label class="field">
+      <span>Preset d'export audio (.epr) — pour « Transcrire l'audio de la séquence »</span>
+      <div class="row">
+        <div id="settings-preset-path" class="file-label grow">Détection automatique</div>
+        <button id="settings-pick-preset" class="btn">Choisir…</button>
+        <button id="settings-reset-preset" class="btn icon" title="Revenir à la détection automatique">↺</button>
+      </div>
+    </label>
+    <p class="hint">Laissez sur « Détection automatique ». Ne renseignez un fichier
+      .epr que si l'export de la séquence échoue. Pour en créer un : Fichier →
+      Exporter → Média → format « Forme d'onde » → « Enregistrer le préréglage ».</p>
+
+    <hr class="sep">
+
+    <label class="field">
+      <span>Mises à jour du plugin</span>
+      <div class="row">
+        <div class="file-label grow" id="update-current">Version installée : …</div>
+        <button id="update-check" class="btn">Vérifier</button>
+      </div>
+    </label>
+    <details class="srt-settings">
+      <summary>Source des mises à jour (avancé)</summary>
+      <label class="field">
+        <span>Dépôt GitHub (utilisateur/dépôt)</span>
+        <input type="text" id="update-repo" placeholder="utilisateur/LaBreche_Plugin" autocomplete="off">
+      </label>
+      <p class="hint">Rempli automatiquement. À ne changer que si le dépôt de
+        diffusion change.</p>
+    </details>
+  </section>
+
+  <!-- ============ BARRE D'ÉTAT ============ -->
+  <footer id="statusbar">
+    <div id="progress" class="progress hidden"><div class="bar"></div></div>
+    <div id="status" class="status">Prêt.</div>
+  </footer>
+
+  <script src="../lib/CSInterface.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

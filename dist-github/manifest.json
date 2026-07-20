@@ -1,0 +1,18 @@
+{
+  "version": "1.0.0",
+  "notes": "",
+  "files": [
+    ".debug",
+    "CSXS/manifest.xml",
+    "README.md",
+    "client/index.html",
+    "client/logo.svg",
+    "client/main.js",
+    "client/style.css",
+    "host/index.jsx",
+    "lib/CSInterface.js",
+    "lib/elevenlabs.js",
+    "update.json",
+    "version.txt"
+  ]
+}
