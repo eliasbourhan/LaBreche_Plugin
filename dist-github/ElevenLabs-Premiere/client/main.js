@@ -30,6 +30,124 @@
   });
 
   /* -------------------------------------------------------------- */
+  /*  Menu déroulant maison (remplace le <select> natif, peu fiable  */
+  /*  dans les petits panneaux CEP). Conserve le <select> pour la    */
+  /*  valeur ; l'UI est rendue dans le panneau et positionnée en     */
+  /*  fixed (aucun popup système, aucun clipping).                   */
+  /* -------------------------------------------------------------- */
+
+  var csControls = {};
+
+  function enhanceSelect(select) {
+    var wrap = document.createElement('span');
+    wrap.className = 'cs-wrap';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add('cs-hidden');
+
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cs-button';
+    wrap.appendChild(button);
+
+    var list = null;
+
+    function currentText() {
+      var o = select.options[select.selectedIndex];
+      return o ? o.textContent : '';
+    }
+    function updateButton() { button.textContent = currentText(); }
+    updateButton();
+
+    function positionList() {
+      if (!list) return;
+      var r = button.getBoundingClientRect();
+      var listH = Math.min(list.scrollHeight, 240);
+      var spaceBelow = window.innerHeight - r.bottom;
+      list.style.left = Math.round(r.left) + 'px';
+      list.style.width = Math.round(r.width) + 'px';
+      if (spaceBelow < listH && r.top > spaceBelow) {
+        list.style.top = Math.max(4, Math.round(r.top - listH)) + 'px'; // ouvre vers le haut
+      } else {
+        list.style.top = Math.round(r.bottom) + 'px';
+      }
+    }
+
+    // Vrai si le point (x,y) est dans le rectangle de l'élément.
+    function pointIn(elm, x, y) {
+      if (!elm) return false;
+      var r = elm.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+
+    // Ferme seulement si le clic est HORS de la liste ET hors du bouton
+    // (par coordonnées → un clic sur la barre de défilement reste « dedans »).
+    function onDocDown(e) {
+      if (pointIn(list, e.clientX, e.clientY) || pointIn(button, e.clientX, e.clientY)) return;
+      closeList();
+    }
+
+    function closeList() {
+      if (list && list.parentNode) list.parentNode.removeChild(list);
+      list = null;
+      button.classList.remove('open');
+      document.removeEventListener('mousedown', onDocDown, true);
+      window.removeEventListener('scroll', positionList, true);
+      window.removeEventListener('resize', positionList, true);
+    }
+
+    function openList() {
+      list = document.createElement('div');
+      list.className = 'cs-list';
+      for (var i = 0; i < select.options.length; i++) {
+        (function (opt) {
+          var row = document.createElement('div');
+          row.className = 'cs-option' + (opt.selected ? ' selected' : '');
+          row.textContent = opt.textContent;
+          // mousedown (pas click) pour agir avant que le focus ne bouge
+          row.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            if (select.value !== opt.value) {
+              select.value = opt.value;
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            updateButton();
+            closeList();
+          });
+          list.appendChild(row);
+        })(select.options[i]);
+      }
+      document.body.appendChild(list);
+      positionList();
+      button.classList.add('open');
+      var sel = list.querySelector('.cs-option.selected');
+      if (sel) sel.scrollIntoView({ block: 'nearest' });
+
+      document.addEventListener('mousedown', onDocDown, true);
+      // au scroll (panneau OU liste) on repositionne, on ne ferme pas
+      window.addEventListener('scroll', positionList, true);
+      window.addEventListener('resize', positionList, true);
+    }
+
+    // Bascule sur mousedown : ouvre si fermé, ferme si ouvert (robuste).
+    button.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      if (list) closeList(); else openList();
+    });
+    select.addEventListener('change', updateButton);
+
+    return { update: updateButton };
+  }
+
+  // Applique les menus maison à tous les <select> (indépendant de CEP).
+  ['tts-voice', 'tts-model', 'tts-track', 'tts-mode',
+   'tts-filter-gender', 'tts-filter-age', 'tts-filter-lang',
+   'stt-language', 'srt-lines', 'settings-dest-mode'].forEach(function (id) {
+    var sel = $(id);
+    if (sel) csControls[id] = enhanceSelect(sel);
+  });
+
+  /* -------------------------------------------------------------- */
   /*  Environnement CEP + Node                                       */
   /* -------------------------------------------------------------- */
 
@@ -159,6 +277,98 @@
   /* -------------------------------------------------------------- */
 
   var voicePreviews = {}; // voice_id -> URL d'extrait
+  var allVoices = [];     // toutes les voix chargées (avant filtrage)
+
+  var GENDER_LABELS = { male: 'Homme', female: 'Femme', neutral: 'Neutre' };
+  var AGE_LABELS = { young: 'Jeune', middle_aged: 'Âge moyen', old: 'Âgé' };
+  var LANG_LABELS = {
+    en: 'Anglais', fr: 'Français', es: 'Espagnol', de: 'Allemand', it: 'Italien',
+    pt: 'Portugais', pl: 'Polonais', nl: 'Néerlandais', sv: 'Suédois', da: 'Danois',
+    no: 'Norvégien', fi: 'Finnois', ro: 'Roumain', el: 'Grec', tr: 'Turc',
+    ru: 'Russe', uk: 'Ukrainien', ar: 'Arabe', hi: 'Hindi', id: 'Indonésien',
+    ms: 'Malais', vi: 'Vietnamien', th: 'Thaï', ja: 'Japonais', ko: 'Coréen',
+    zh: 'Chinois', cs: 'Tchèque', sk: 'Slovaque', bg: 'Bulgare', hr: 'Croate',
+    tl: 'Tagalog', hu: 'Hongrois', ta: 'Tamoul'
+  };
+
+  /** Remplit un <select> de filtre avec les valeurs réellement présentes dans les voix. */
+  function fillFilterOptions(selectEl, values, labelMap, allLabel) {
+    var current = selectEl.value;
+    selectEl.innerHTML = '';
+    var optAll = document.createElement('option');
+    optAll.value = '';
+    optAll.textContent = allLabel;
+    selectEl.appendChild(optAll);
+    values.sort().forEach(function (v) {
+      var opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = (labelMap[v] || (v.charAt(0).toUpperCase() + v.slice(1)));
+      selectEl.appendChild(opt);
+    });
+    if (values.indexOf(current) !== -1) selectEl.value = current;
+  }
+
+  /** Reconstruit les 3 menus de filtre à partir des voix chargées. */
+  function buildVoiceFilters() {
+    var genders = {}, ages = {}, langs = {};
+    allVoices.forEach(function (v) {
+      if (v.gender) genders[v.gender] = true;
+      if (v.age) ages[v.age] = true;
+      (v.languages || []).forEach(function (l) { langs[l] = true; });
+    });
+    fillFilterOptions($('tts-filter-gender'), Object.keys(genders), GENDER_LABELS, 'Tous');
+    fillFilterOptions($('tts-filter-age'), Object.keys(ages), AGE_LABELS, 'Tous');
+    fillFilterOptions($('tts-filter-lang'), Object.keys(langs), LANG_LABELS, 'Toutes');
+    ['tts-filter-gender', 'tts-filter-age', 'tts-filter-lang'].forEach(function (id) {
+      if (csControls[id]) csControls[id].update();
+    });
+  }
+
+  /** Applique les filtres actifs et repeuple le menu Voix. */
+  function applyVoiceFilters() {
+    var gender = $('tts-filter-gender').value;
+    var age = $('tts-filter-age').value;
+    var lang = $('tts-filter-lang').value;
+
+    var filtered = allVoices.filter(function (v) {
+      if (gender && v.gender !== gender) return false;
+      if (age && v.age !== age) return false;
+      if (lang && (v.languages || []).indexOf(lang) === -1) return false;
+      return true;
+    });
+
+    var select = $('tts-voice');
+    var previousValue = select.value;
+    select.innerHTML = '';
+    voicePreviews = {};
+
+    if (!filtered.length) {
+      var optNone = document.createElement('option');
+      optNone.value = '';
+      optNone.textContent = 'Aucune voix ne correspond à ces filtres';
+      select.appendChild(optNone);
+    } else {
+      filtered.forEach(function (v) {
+        var opt = document.createElement('option');
+        opt.value = v.voice_id;
+        opt.textContent = v.name + (v.category === 'cloned' ? ' (clonée)' : '');
+        select.appendChild(opt);
+        voicePreviews[v.voice_id] = v.preview_url;
+      });
+      var keep = filtered.some(function (v) { return v.voice_id === previousValue; });
+      if (keep) select.value = previousValue;
+      else if (config.lastVoiceId && filtered.some(function (v) { return v.voice_id === config.lastVoiceId; })) {
+        select.value = config.lastVoiceId;
+      }
+    }
+
+    if (csControls['tts-voice']) csControls['tts-voice'].update();
+    $('tts-voice-count').textContent = filtered.length ? '(' + filtered.length + ')' : '';
+  }
+
+  ['tts-filter-gender', 'tts-filter-age', 'tts-filter-lang'].forEach(function (id) {
+    $(id).addEventListener('change', applyVoiceFilters);
+  });
 
   function loadVoices() {
     var key = config.apiKey;
@@ -167,17 +377,9 @@
     el.getVoices(key, function (err, voices) {
       setBusy(false);
       if (err) return setStatus(err.message, 'error');
-      var select = $('tts-voice');
-      select.innerHTML = '';
-      voicePreviews = {};
-      voices.forEach(function (v) {
-        var opt = document.createElement('option');
-        opt.value = v.voice_id;
-        opt.textContent = v.name + (v.category === 'cloned' ? ' (clonée)' : '');
-        select.appendChild(opt);
-        voicePreviews[v.voice_id] = v.preview_url;
-      });
-      if (config.lastVoiceId) select.value = config.lastVoiceId;
+      allVoices = voices;
+      buildVoiceFilters();
+      applyVoiceFilters();
       setStatus(voices.length + ' voix chargées.', 'ok');
     });
   }
@@ -484,6 +686,7 @@
   function refreshDestUI() {
     var mode = config.destMode || 'project';
     $('settings-dest-mode').value = mode;
+    if (csControls['settings-dest-mode']) csControls['settings-dest-mode'].update();
     $('settings-custom-dest').style.display = (mode === 'custom') ? 'flex' : 'none';
 
     var customLabel = $('settings-custom-path');
@@ -599,7 +802,7 @@
       if (!window.confirm(msg)) { setStatus('Mise à jour annulée.'); return; }
 
       setBusy(true, 'Téléchargement et installation de la v' + info.remoteVersion + '…');
-      el.applyUpdate(base, extPath, info.files, info.remoteVersion, function (err2, res) {
+      el.applyUpdate(info.contentBase, extPath, info.files, info.remoteVersion, function (err2, res) {
         setBusy(false);
         if (err2) return setStatus(err2.message, 'error');
         localVersion = res.version;
@@ -618,6 +821,7 @@
     if (config.srt.maxLines) $('srt-lines').value = config.srt.maxLines;
     if (config.srt.maxWordsPerCue !== undefined) $('srt-words').value = config.srt.maxWordsPerCue;
     if (config.srt.minCueSeconds) $('srt-mindur').value = config.srt.minCueSeconds;
+    if (csControls['srt-lines']) csControls['srt-lines'].update();
   }
   ['srt-chars', 'srt-lines', 'srt-words', 'srt-mindur'].forEach(function (id) {
     $(id).addEventListener('change', srtSettings);

@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "notes": "",
+  "version": "1.1.0",
+  "notes": "Filtres de voix (genre, âge, langue) dans Voix off. Menus déroulants corrigés : scroll et réouverture fonctionnent maintenant même sur petit écran.",
   "files": [
     ".debug",
     "CSXS/manifest.xml",

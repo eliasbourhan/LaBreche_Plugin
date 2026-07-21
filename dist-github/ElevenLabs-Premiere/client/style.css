@@ -227,6 +227,21 @@ input[type="range"]::-webkit-slider-thumb {
   gap: 6px 10px;
 }
 .grid2 .field { margin-bottom: 2px; }
+
+.grid3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.grid3 .field { margin-bottom: 0; }
+
+#tts-voice-count {
+  float: right;
+  font-style: normal;
+  color: var(--text-dim);
+  font-weight: normal;
+}
 input[type="number"] {
   width: 100%;
   background: var(--bg-input);

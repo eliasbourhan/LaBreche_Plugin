@@ -30,9 +30,24 @@
       <textarea id="tts-text" rows="6" placeholder="Collez ou écrivez le texte à faire lire…"></textarea>
     </label>
 
+    <div class="grid3">
+      <label class="field">
+        <span>Genre</span>
+        <select id="tts-filter-gender"><option value="">Tous</option></select>
+      </label>
+      <label class="field">
+        <span>Âge</span>
+        <select id="tts-filter-age"><option value="">Tous</option></select>
+      </label>
+      <label class="field">
+        <span>Langue</span>
+        <select id="tts-filter-lang"><option value="">Toutes</option></select>
+      </label>
+    </div>
+
     <div class="row">
       <label class="field grow">
-        <span>Voix</span>
+        <span>Voix <em id="tts-voice-count"></em></span>
         <select id="tts-voice"><option value="">— chargez vos voix —</option></select>
       </label>
       <button id="tts-preview" class="btn icon" title="Écouter un extrait de la voix">▶</button>

@@ -117,11 +117,22 @@ function getVoices(apiKey, cb) {
   getJson(apiKey, '/voices', function (err, data) {
     if (err) return cb(err);
     var voices = (data.voices || []).map(function (v) {
+      var labels = v.labels || {};
+      // Langues : celles des labels + celles vérifiées (voix multilingues), dédupliquées.
+      var langs = {};
+      if (labels.language) langs[String(labels.language).toLowerCase()] = true;
+      (v.verified_languages || []).forEach(function (vl) {
+        if (vl && vl.language) langs[String(vl.language).toLowerCase()] = true;
+      });
       return {
         voice_id: v.voice_id,
         name: v.name,
         category: v.category || '',
-        preview_url: v.preview_url || ''
+        preview_url: v.preview_url || '',
+        gender: (labels.gender || '').toLowerCase(),
+        age: (labels.age || '').toLowerCase(),
+        accent: (labels.accent || '').toLowerCase(),
+        languages: Object.keys(langs)
       };
     });
     cb(null, voices);
@@ -571,23 +582,35 @@ function readLocalVersion(extPath) {
  * cb(err, { hasUpdate, localVersion, remoteVersion, files, notes })
  */
 function checkUpdate(baseUrl, localVersion, cb) {
-  var url = baseUrl.replace(/\/+$/, '') + '/manifest.json?_=' + Date.now();
-  fetchUrl(url, function (err, buf) {
-    if (err) return cb(new Error('Impossible de contacter le dépôt de mise à jour : ' + err.message));
-    var m;
-    try { m = JSON.parse(buf.toString('utf8')); }
-    catch (e) { return cb(new Error('Manifeste de mise à jour illisible.')); }
-    if (!m.version || !Array.isArray(m.files)) {
-      return cb(new Error('Manifeste de mise à jour invalide.'));
+  var root = baseUrl.replace(/\/+$/, '');
+  // Cherche le manifeste à la racine, puis dans dist-github/ (selon la façon
+  // dont le dossier a été envoyé sur GitHub). Le sous-chemin trouvé sert ensuite
+  // à télécharger les fichiers.
+  var candidates = ['', '/dist-github'];
+  var idx = 0;
+
+  function tryNext() {
+    if (idx >= candidates.length) {
+      return cb(new Error('Manifeste introuvable sur le dépôt. Vérifiez que manifest.json ' +
+                          'et le dossier ElevenLabs-Premiere sont bien en ligne.'));
     }
-    cb(null, {
-      hasUpdate: compareVersions(m.version, localVersion) > 0,
-      localVersion: localVersion,
-      remoteVersion: m.version,
-      files: m.files,
-      notes: m.notes || ''
+    var contentBase = root + candidates[idx++];
+    fetchUrl(contentBase + '/manifest.json?_=' + Date.now(), function (err, buf) {
+      if (err) return tryNext();
+      var m;
+      try { m = JSON.parse(buf.toString('utf8')); } catch (e) { return tryNext(); }
+      if (!m.version || !Array.isArray(m.files)) return tryNext();
+      cb(null, {
+        hasUpdate: compareVersions(m.version, localVersion) > 0,
+        localVersion: localVersion,
+        remoteVersion: m.version,
+        files: m.files,
+        notes: m.notes || '',
+        contentBase: contentBase
+      });
     });
-  });
+  }
+  tryNext();
 }
 
 /**
@@ -596,8 +619,8 @@ function checkUpdate(baseUrl, localVersion, cb) {
  * (pour ne pas laisser l'extension à moitié mise à jour en cas d'échec réseau).
  * cb(err, { count, version })
  */
-function applyUpdate(baseUrl, extPath, files, version, cb) {
-  var root = baseUrl.replace(/\/+$/, '');
+function applyUpdate(contentBase, extPath, files, version, cb) {
+  var root = contentBase.replace(/\/+$/, '');
   var downloaded = [];
   var i = 0;
 
