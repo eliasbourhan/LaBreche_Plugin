@@ -32,17 +32,15 @@ Sans aucune configuration, l'app fonctionne déjà avec des données d'exemple e
 ## Brancher les vrais services (optionnel, à faire une fois)
 
 ### 1. Synchro entre les deux téléphones (Supabase, gratuit)
-1. Créer un projet sur supabase.com.
-2. SQL Editor → coller et exécuter `supabase/schema.sql`.
-3. Dans `config.js` : `SUPABASE_URL` et `SUPABASE_ANON_KEY` (Settings → API).
+Déjà fait : projet « tandem » sur le compte Supabase personnel, schéma `supabase/schema.sql` appliqué,
+fonction `strava-token` déployée, `config.js` rempli.
 4. Dans l'app, Profil → Synchro duo → le même code secret sur les deux téléphones.
 
-### 2. Fitbit
-1. https://dev.fitbit.com/apps/new — type d'application **Client**, URL de redirection = l'adresse exacte de l'app.
-2. Copier le « OAuth 2.0 Client ID » dans `FITBIT_CLIENT_ID`.
-3. Chaque personne : Profil → Fitbit → Connecter.
-
-Le bracelet reste jumelé à l'app officielle Fitbit (Bluetooth) ; TANDEM lit les données depuis le cloud Fitbit.
+### 2. Bracelet Google Fitbit Air
+Le Fitbit Air se jumelle avec l'app **Google Health**. L'ancienne API Fitbit a été fermée en novembre 2026 ;
+ses données se lisent désormais via l'**API Google Health** (OAuth Google). Intégration à finaliser
+(`js/integrations.js`, `FITBIT_CLIENT_ID` dans `config.js`). Le bracelet n'a pas de GPS : les footings
+s'enregistrent avec le GPS du téléphone, directement dans TANDEM.
 
 ### 3. Strava
 1. https://www.strava.com/settings/api — « Authorization Callback Domain » = le domaine de l'app.

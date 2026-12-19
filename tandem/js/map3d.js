@@ -262,7 +262,7 @@ export function createMap(container, { statusOf, onSelect, colors }) {
   // étiquettes de lieux
   const places = [
     ['Grand-Place', 0, -0.25], ['Atomium', -0.77, -5.9], ['Bois de la Cambre', 1.8, 5.25], ['Forêt de Soignes', 4.3, 7.0],
-    ['Cinquantenaire', 2.9, 1.35], ['Canal', -1.75, 1.4], ['Koekelberg', -2.5, -2.75], ['Flagey', 1.45, 1.85],
+    ['Cinquantenaire', 2.9, 1.35], ['Canal', -1.75, 1.4], ['Koekelberg', -2.5, -2.75], ['Flagey', 1.45, 1.85], ['ULB', 2.07, 3.45], ['VUB', 3.05, 2.45],
   ].map(([t, x, z]) => {
     const el = document.createElement('div'); el.className = 'map-place'; el.textContent = t; pinLayer.appendChild(el);
     return { el, v: new THREE.Vector3(x * K, 1, z * K) };

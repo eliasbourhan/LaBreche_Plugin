@@ -59,6 +59,12 @@ export const ROUTES = [
     path: ellipse(1.82, 4.05, 0.33, 0.6, 30, 0.25),
   },
   {
+    id: 'campus', name: 'Campus Run', area: 'ULB Solbosch · VUB/ULB Plaine', km: 3.9, dplus: 35,
+    diff: 1, xp: 130, level: 1, tag: 'Entre deux cours',
+    desc: "Du campus de la Plaine au Solbosch, puis un crochet par l'entrée du Bois de la Cambre. Le footing parfait entre deux cours.",
+    path: [[3.0, 2.7], [2.5, 3.2], [2.07, 3.75], [2.15, 4.3], [2.6, 3.9], [3.0, 3.3], [3.0, 2.7]],
+  },
+  {
     id: 'etangs', name: 'Les Étangs', area: 'Ixelles · Flagey', km: 2.4, dplus: 12,
     diff: 1, xp: 90, level: 1, tag: 'Récup',
     desc: "Aller-retour le long des étangs d'Ixelles, finish devant Flagey. Idéal récup.",
@@ -134,6 +140,7 @@ export const SEASON = {
   nodes: [
     { type: 'start', label: 'Départ' },
     { type: 'xp', xp: 50 },
+    { type: 'route', route: 'campus' },
     { type: 'route', route: 'etangs' },
     { type: 'xp', xp: 50 },
     { type: 'chest', reward: 'skin:lime', label: 'Coffre' },

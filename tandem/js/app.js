@@ -82,7 +82,7 @@ function welcomeSheet() {
       <h2>Salut ${ME().name} !</h2>
       <p>Ici, chaque pas, chaque nuit de sommeil et chaque footing te font gagner de l'XP. Ici on ne se compare qu'à soi-même : ${THEM().name} et toi formez une équipe. Découvrez les parcours de Bruxelles, encouragez-vous, et bouclez la saison ensemble avant le grand départ pour Paris.</p>
       <ol class="steps">
-        <li><b>1</b> Connecte ton bracelet Fitbit (onglet Profil)</li>
+        <li><b>1</b> Lie ton téléphone à celui de ${THEM().name} (onglet Profil)</li>
         <li><b>2</b> Connecte Strava pour y envoyer tes courses</li>
         <li><b>3</b> Choisis un parcours sur la carte et cours !</li>
       </ol>
@@ -155,7 +155,7 @@ function Home() {
 
   const el = h(`
   <section class="screen home">
-    ${s.demo ? `<button class="demo-banner" data-go="me">${icon('watch', 16)} Données d'exemple · Connecte ton Fitbit ${icon('chev', 14)}</button>` : ''}
+    ${s.demo ? `<button class="demo-banner" data-go="me">${icon('watch', 16)} Données d'exemple · Lie vos téléphones ${icon('chev', 14)}</button>` : ''}
     <header class="top">
       <div class="avatar" style="--c:${ME().color}">${ME().name[0]}</div>
       <div class="lvl-pill"><b>Niv. ${lv.level}</b><span>${LEVEL_NAMES[Math.min(lv.level - 1, LEVEL_NAMES.length - 1)]}</span><i style="--p:${lv.pct}"></i></div>
@@ -589,7 +589,7 @@ function Profile() {
 
     <h3 class="sec-t">Connexions</h3>
     <div class="conns">
-      ${conn('fitbit', 'Fitbit', 'Pas, sommeil, cardio, courses du bracelet', s.connections.fitbit, integ.configured.fitbit())}
+      ${conn('fitbit', 'Fitbit Air', integ.configured.fitbit() ? 'Pas, sommeil, cardio (via Google Health)' : 'Bientôt : pas, sommeil, cardio', s.connections.fitbit, integ.configured.fitbit())}
       ${conn('strava', 'Strava', s.connections.strava ? `Connecté${s.connections.strava.athlete ? ' · ' + s.connections.strava.athlete : ''}` : 'Envoie et importe tes courses', s.connections.strava, integ.configured.strava())}
       <div class="conn">
         <span class="c-ic sync">${icon('duo', 22)}</span>
@@ -655,9 +655,11 @@ async function importStrava(btn) {
 
 function setupHelp(id) {
   sheet(`<div class="help">
-    <h2>${id === 'fitbit' ? 'Connecter Fitbit' : 'Connecter Strava'}</h2>
-    <p>Cette connexion doit d'abord être activée une seule fois par la personne qui a installé TANDEM (identifiant d'application à renseigner dans <code>config.js</code>, voir le fichier README).</p>
-    ${id === 'fitbit' ? `<p class="muted">En attendant : le bracelet se jumelle avec l'app officielle <b>Fitbit</b>. Dans l'app Fitbit, tu peux aussi activer le partage vers <b>Strava</b> : tes courses arriveront alors directement dans TANDEM via Strava.</p>` : ''}
+    <h2>${id === 'fitbit' ? 'Fitbit Air' : 'Connecter Strava'}</h2>
+    ${id === 'fitbit'
+      ? `<p>Ton bracelet se jumelle avec l'app <b>Google Health</b> de ton téléphone. La lecture automatique de tes pas, de ton sommeil et de ton cardio dans TANDEM arrive dans une prochaine mise à jour.</p>
+         <p class="muted">En attendant : le Fitbit Air n'a pas de GPS, il utilise celui du téléphone. Lance donc tes footings depuis TANDEM (bouton citron au centre) : distance, allure et parcours sont enregistrés, et tu peux les envoyer sur Strava.</p>`
+      : `<p>La connexion Strava doit d'abord être activée une seule fois par la personne qui a installé TANDEM (voir le fichier README).</p>`}
     <button class="btn" data-close>Compris</button></div>`);
 }
 
