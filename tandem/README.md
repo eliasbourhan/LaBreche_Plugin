@@ -36,11 +36,21 @@ Déjà fait : projet « tandem » sur le compte Supabase personnel, schéma `sup
 fonction `strava-token` déployée, `config.js` rempli.
 4. Dans l'app, Profil → Synchro duo → le même code secret sur les deux téléphones.
 
-### 2. Bracelet Google Fitbit Air
-Le Fitbit Air se jumelle avec l'app **Google Health**. L'ancienne API Fitbit a été fermée en novembre 2026 ;
-ses données se lisent désormais via l'**API Google Health** (OAuth Google). Intégration à finaliser
-(`js/integrations.js`, `FITBIT_CLIENT_ID` dans `config.js`). Le bracelet n'a pas de GPS : les footings
-s'enregistrent avec le GPS du téléphone, directement dans TANDEM.
+### 2. Bracelet Google Fitbit Air (API Google Health)
+Le Fitbit Air se jumelle avec l'app **Google Health**. TANDEM lit ses données (pas, sommeil, FC au repos,
+minutes en zone active, courses) via l'**API Google Health**, avec une connexion Google faite dans le navigateur.
+À faire une fois, avec un **compte Google personnel** :
+1. https://console.cloud.google.com → nouveau projet « tandem ».
+2. « API et services » → Bibliothèque → activer **Google Health API**.
+3. « Écran de consentement OAuth » : type **Externe**, statut **Test**, et ajouter en *utilisateurs test*
+   les adresses Gmail qu'Isaac et Justine utilisent dans l'app Google Health (limite : 100).
+4. « Identifiants » → Créer → **ID client OAuth** → *Application Web* :
+   origine JavaScript autorisée = domaine de l'app ; URI de redirection = adresse exacte de l'app.
+5. Copier l'ID client dans `GOOGLE_CLIENT_ID` (`config.js`).
+
+En mode Test, Google affiche un écran « application non validée » (normal, c'est votre propre app) et le
+jeton dure 1 h : le bouton « Synchro » repasse simplement par Google quand il a expiré.
+Le bracelet n'a pas de GPS : les footings s'enregistrent avec le GPS du téléphone, directement dans TANDEM.
 
 ### 3. Strava
 1. https://www.strava.com/settings/api — « Authorization Callback Domain » = le domaine de l'app.

@@ -5,9 +5,10 @@
 // uniquement dans la fonction Supabase « strava-token ».
 // ─────────────────────────────────────────────────────────────
 export const CONFIG = {
-  // Google Fitbit Air → données via l'API Google Health (remplace l'ancienne API Fitbit,
-  // fermée en novembre 2026). Intégration à finaliser : laisser vide pour l'instant.
-  FITBIT_CLIENT_ID: '',
+  // Bracelet Google Fitbit Air → API Google Health (remplace l'ancienne API Fitbit).
+  // ID client OAuth « Application Web » créé dans la Google Cloud Console (compte PERSONNEL),
+  // origine JavaScript + URI de redirection = adresse de l'app. Voir README.
+  GOOGLE_CLIENT_ID: '',
 
   // https://www.strava.com/settings/api → « Authorization Callback Domain » = domaine de l'app
   STRAVA_CLIENT_ID: '',

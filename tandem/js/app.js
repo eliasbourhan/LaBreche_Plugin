@@ -22,7 +22,7 @@ async function boot() {
   trackEyes();
   try {
     const r = await integ.handleRedirect();
-    if (r) toast(r === 'fitbit' ? 'Fitbit connecté ✓ Données importées' : 'Strava connecté ✓');
+    if (r) toast(r === 'fitbit' ? 'Bracelet connecté ✓ Données importées' : 'Strava connecté ✓');
   } catch (e) { toast(e.message); }
   if (!S().me) return onboarding();
   start();
@@ -45,7 +45,7 @@ function notifyCheers() {
   const fresh = s.feed.filter((f) => f.who !== s.me && (f.kind === 'cheer' || f.kind === 'invite' || f.kind === 'goal') && f.t > (s.sync.cheerSeen || 0));
   if (!fresh.length) return;
   const f = fresh[0];
-  toast(`💛 <b>${THEM().name}</b>&nbsp;${feedText(f, s)}`, 4200);
+  toast(`💛 <b>${THEM().name}</b> ${feedText(f, s)}`, 4200);
   haptic([20, 60, 20]);
   store.update((st) => (st.sync.cheerSeen = Date.now()));
 }
@@ -644,8 +644,11 @@ function conn(id, name, sub, on, ok) {
 
 async function syncFitbit(btn) {
   btn.disabled = true; btn.classList.add('spin');
-  try { await integ.fitbitSync(7); toast('Fitbit synchronisé ✓'); rerender(); }
-  catch (e) { toast(e.message); btn.disabled = false; btn.classList.remove('spin'); }
+  try { await integ.fitbitSync(7); toast('Bracelet synchronisé ✓'); rerender(); }
+  catch (e) {
+    if (e.reauth) return integ.fitbitConnect(); // jeton Google expiré (1 h) : on repasse par Google
+    toast(e.message); btn.disabled = false; btn.classList.remove('spin');
+  }
 }
 async function importStrava(btn) {
   btn.disabled = true; btn.classList.add('spin');
@@ -657,7 +660,7 @@ function setupHelp(id) {
   sheet(`<div class="help">
     <h2>${id === 'fitbit' ? 'Fitbit Air' : 'Connecter Strava'}</h2>
     ${id === 'fitbit'
-      ? `<p>Ton bracelet se jumelle avec l'app <b>Google Health</b> de ton téléphone. La lecture automatique de tes pas, de ton sommeil et de ton cardio dans TANDEM arrive dans une prochaine mise à jour.</p>
+      ? `<p>Ton bracelet se jumelle avec l'app <b>Google Health</b> de ton téléphone. La lecture de tes pas, de ton sommeil et de ton cardio dans TANDEM sera activée très bientôt.</p>
          <p class="muted">En attendant : le Fitbit Air n'a pas de GPS, il utilise celui du téléphone. Lance donc tes footings depuis TANDEM (bouton citron au centre) : distance, allure et parcours sont enregistrés, et tu peux les envoyer sur Strava.</p>`
       : `<p>La connexion Strava doit d'abord être activée une seule fois par la personne qui a installé TANDEM (voir le fichier README).</p>`}
     <button class="btn" data-close>Compris</button></div>`);

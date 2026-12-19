@@ -9,87 +9,98 @@ const REDIRECT = location.origin + location.pathname;
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 export const configured = {
-  fitbit: () => !!CONFIG.FITBIT_CLIENT_ID,
+  fitbit: () => !!CONFIG.GOOGLE_CLIENT_ID,
   strava: () => !!CONFIG.STRAVA_CLIENT_ID && !!CONFIG.SUPABASE_URL,
   sync: () => !!CONFIG.SUPABASE_URL && !!CONFIG.SUPABASE_ANON_KEY,
 };
 
-// ═══ FITBIT ══════════════════════════════════════════════════
-// Le bracelet se synchronise en Bluetooth avec l'app officielle Fitbit ;
-// TANDEM lit ensuite les données dans le cloud Fitbit (Web API).
-export async function fitbitConnect() {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
-  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  sessionStorage.setItem('fitbit.verifier', verifier);
+// ═══ BRACELET GOOGLE FITBIT AIR → API Google Health ══════════
+// Le bracelet se synchronise avec l'app Google Health ; TANDEM lit les
+// données dans le cloud via l'API Google Health (OAuth Google, côté
+// navigateur, sans secret). Doc : developers.google.com/health
+const HEALTH = 'https://health.googleapis.com/v4/users/me/dataTypes/';
+const SCOPES = [
+  'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
+  'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
+  'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
+].join(' ');
+
+export function fitbitConnect() {
   const q = new URLSearchParams({
-    client_id: CONFIG.FITBIT_CLIENT_ID, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256',
-    scope: 'activity heartrate sleep profile location', redirect_uri: REDIRECT, state: 'fitbit',
+    client_id: CONFIG.GOOGLE_CLIENT_ID, redirect_uri: REDIRECT, response_type: 'token',
+    scope: SCOPES, include_granted_scopes: 'true', state: 'google',
   });
-  location.href = 'https://www.fitbit.com/oauth2/authorize?' + q;
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
 }
 
-async function fitbitToken(body) {
-  const r = await fetch('https://api.fitbit.com/oauth2/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: CONFIG.FITBIT_CLIENT_ID, ...body }),
-  });
-  if (!r.ok) throw new Error('Fitbit : ' + r.status);
-  const t = await r.json();
-  return { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + t.expires_in * 1000 - 60000, user: t.user_id };
+async function healthList(type, filter, pageSize = 10000) {
+  const c = store.get().connections.fitbit;
+  if (!c || Date.now() > c.exp) { const e = new Error('Reconnexion Google nécessaire'); e.reauth = true; throw e; }
+  const out = [];
+  let token = '';
+  do {
+    const q = new URLSearchParams({ filter, pageSize: String(pageSize) });
+    if (token) q.set('pageToken', token);
+    const r = await fetch(HEALTH + type + '/dataPoints?' + q, { headers: { Authorization: 'Bearer ' + c.access, Accept: 'application/json' } });
+    if (r.status === 401) { const e = new Error('Reconnexion Google nécessaire'); e.reauth = true; throw e; }
+    if (!r.ok) throw new Error(`Google Health (${type}) : ${r.status}`);
+    const j = await r.json();
+    out.push(...(j.dataPoints || []));
+    token = j.nextPageToken || '';
+  } while (token && out.length < 50000);
+  return out;
 }
 
-async function fitbitFetch(path) {
-  const s = store.get();
-  let c = s.connections.fitbit;
-  if (!c) throw new Error('Fitbit non connecté');
-  if (Date.now() > c.exp) {
-    c = await fitbitToken({ grant_type: 'refresh_token', refresh_token: c.refresh });
-    store.update((st) => (st.connections.fitbit = c));
-  }
-  const r = await fetch('https://api.fitbit.com' + path, { headers: { Authorization: 'Bearer ' + c.access, 'Accept-Language': 'fr_FR' } });
-  if (r.status === 401) { store.update((st) => (st.connections.fitbit = null)); throw new Error('Session Fitbit expirée'); }
-  if (!r.ok) throw new Error('Fitbit ' + r.status);
-  return r.json();
-}
+const civil = (c) => c?.date ? `${c.date.year}-${String(c.date.month).padStart(2, '0')}-${String(c.date.day).padStart(2, '0')}` : null;
+const ymd = (d) => d ? `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}` : null;
 
 // Récupère les N derniers jours : pas, minutes en zone active, FC repos, sommeil, courses
 export async function fitbitSync(days = 7) {
   const s = store.get();
-  if (s.demo) store.clearDemo();
   const who = s.me;
-  const end = store.today(), start = store.addDays(end, -(days - 1));
-  const [steps, azm, hr, sleep, acts] = await Promise.all([
-    fitbitFetch(`/1/user/-/activities/steps/date/${start}/${end}.json`),
-    fitbitFetch(`/1/user/-/activities/active-zone-minutes/date/${start}/${end}.json`).catch(() => null),
-    fitbitFetch(`/1/user/-/activities/heart/date/${start}/${end}.json`).catch(() => null),
-    fitbitFetch(`/1.2/user/-/sleep/date/${start}/${end}.json`).catch(() => null),
-    fitbitFetch(`/1/user/-/activities/list.json?afterDate=${start}&sort=asc&limit=50&offset=0`).catch(() => null),
+  const start = store.addDays(store.today(), -(days - 1));
+  const startZ = new Date(start + 'T00:00:00').toISOString();
+  const settle = (p) => p.catch((e) => { if (e.reauth) throw e; console.warn(e); return []; });
+  const [steps, azm, rhr, sleep, exo] = await Promise.all([
+    settle(healthList('steps', `steps.interval.civil_start_time >= "${start}"`)),
+    settle(healthList('active-zone-minutes', `activeZoneMinutes.interval.civil_start_time >= "${start}"`)),
+    settle(healthList('daily-resting-heart-rate', `dailyRestingHeartRate.date >= "${start}"`)),
+    settle(healthList('sleep', `sleep.interval.end_time >= "${startZ}"`, 25)),
+    settle(healthList('exercise', `exercise.interval.civil_start_time >= "${start}"`, 25)),
   ]);
+  if (store.get().demo) store.clearDemo();
   store.update((st) => {
     const p = st.players[who];
     const day = (d) => (p.days[d] ||= {});
-    steps['activities-steps']?.forEach((x) => (day(x.dateTime).steps = +x.value));
-    azm?.['activities-active-zone-minutes']?.forEach((x) => (day(x.dateTime).azm = x.value?.activeZoneMinutes || 0));
-    hr?.['activities-heart']?.forEach((x) => x.value?.restingHeartRate && (day(x.dateTime).rhr = x.value.restingHeartRate));
-    sleep?.sleep?.filter((x) => x.isMainSleep).forEach((x) => {
-      const d = day(x.dateOfSleep);
-      d.sleepMin = x.minutesAsleep;
-      const st0 = new Date(x.startTime);
+    const stepSum = {}, azmSum = {};
+    steps.forEach((x) => { const d = civil(x.steps?.interval?.civilStartTime); if (d) stepSum[d] = (stepSum[d] || 0) + +x.steps.count; });
+    azm.forEach((x) => { const d = civil(x.activeZoneMinutes?.interval?.civilStartTime); if (d) azmSum[d] = (azmSum[d] || 0) + +x.activeZoneMinutes.activeZoneMinutes; });
+    Object.entries(stepSum).forEach(([d, v]) => (day(d).steps = v));
+    Object.entries(azmSum).forEach(([d, v]) => (day(d).azm = v));
+    rhr.forEach((x) => { const d = ymd(x.dailyRestingHeartRate?.date); if (d) day(d).rhr = +x.dailyRestingHeartRate.beatsPerMinute; });
+    sleep.filter((x) => x.sleep?.metadata?.mainSleep !== false).forEach((x) => {
+      const it = x.sleep.interval;
+      const d = civil(it.civilEndTime) || it.endTime?.slice(0, 10);
+      if (!d) return;
+      day(d).sleepMin = +(x.sleep.summary?.minutesAsleep || 0);
+      const st0 = new Date(it.startTime);
       let m = st0.getHours() * 60 + st0.getMinutes();
       if (m < 12 * 60) m += 24 * 60; // coucher après minuit
-      d.bedtime = m;
+      day(d).bedtime = m;
     });
-    acts?.activities?.filter((a) => /run|course|jog/i.test(a.activityName || '')).forEach((a) => {
-      const id = 'fb' + a.logId;
+    exo.filter((x) => /RUN/i.test(x.exercise?.exerciseType || '')).forEach((x) => {
+      const id = 'gh' + x.name.split('/').pop();
       if (p.runs.some((r) => r.id === id)) return;
-      const km = a.distanceUnit === 'Mile' ? a.distance * 1.609 : a.distance || 0;
+      const km = (+x.exercise.metricsSummary?.distanceMillimeters || 0) / 1e6;
       if (km < 0.5) return;
-      p.runs.push({ id, date: a.startTime.slice(0, 10), start: new Date(a.startTime).getTime(), km, sec: Math.round(a.activeDuration / 1000), routeId: null, source: 'fitbit' });
+      const startT = new Date(x.exercise.interval.startTime).getTime();
+      p.runs.push({ id, date: civil(x.exercise.interval.civilStartTime) || store.today(new Date(startT)), start: startT, km, sec: parseInt(x.exercise.activeDuration) || 0, routeId: null, source: 'fitbit' });
       p.xp += Math.round(km * 25);
     });
     p.runs.sort((a, b) => b.start - a.start);
+    p.lastHealthSync = Date.now();
   });
-  await pushSync();
+  await pushSync().catch(() => {});
 }
 
 // ═══ STRAVA ══════════════════════════════════════════════════
@@ -171,16 +182,19 @@ function toGPX(run) {
 
 // ═══ Retour OAuth (Fitbit ou Strava) ═════════════════════════
 export async function handleRedirect() {
+  // Google (flux navigateur) : le jeton revient dans le fragment #access_token=…
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (hp.get('access_token') && hp.get('state') === 'google') {
+    history.replaceState(null, '', REDIRECT);
+    store.update((s) => (s.connections.fitbit = { access: hp.get('access_token'), exp: Date.now() + (+hp.get('expires_in') || 3600) * 1000 - 60000 }));
+    await fitbitSync(14);
+    return 'fitbit';
+  }
+  if (hp.get('error') && hp.get('state') === 'google') { history.replaceState(null, '', REDIRECT); throw new Error('Connexion Google annulée'); }
   const q = new URLSearchParams(location.search);
   const code = q.get('code'), state = q.get('state');
   if (!code || !state) return null;
   history.replaceState(null, '', REDIRECT);
-  if (state === 'fitbit') {
-    const c = await fitbitToken({ grant_type: 'authorization_code', code, code_verifier: sessionStorage.getItem('fitbit.verifier'), redirect_uri: REDIRECT });
-    store.update((s) => (s.connections.fitbit = c));
-    await fitbitSync(14);
-    return 'fitbit';
-  }
   if (state === 'strava') {
     const c = await stravaToken({ grant_type: 'authorization_code', code });
     store.update((s) => (s.connections.strava = c));
